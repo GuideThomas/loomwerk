@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { openTestDb } from '../db.js';
 import { createMarkdownSource } from '../connectors/markdown.js';
-import { parseFeed, pairItems } from '../connectors/rss.js';
+import { parseFeed, pairItems, readLimited } from '../connectors/rss.js';
 import { createJsonlSource, normalizePattern } from '../connectors/jsonl.js';
 import { enqueueSeed, webhookSource } from '../connectors/webhook.js';
 import { instantiateSource, loadSources } from '../connectors/index.js';
@@ -143,6 +143,35 @@ await check('rss: parses RSS and Atom items', () => {
   assert(parseFeed(rss).length === 2, 'two RSS items');
   const atomItems = parseFeed(atom);
   assert(atomItems.length === 1 && atomItems[0]!.link === 'https://ex.org/c', 'atom link from href');
+});
+
+await check('rss: hostile feeds are parsed in linear time', () => {
+  const n = 2 * 1024 * 1024;
+  const hostile = [
+    '<item '.repeat(n / 6),
+    `<item>${'<title '.repeat(n / 7)}</item>`,
+    `<item><title>${'<![CDATA['.repeat(n / 9)}</title></item>`,
+    `<item><title>t</title>${'<link href="'.repeat(n / 12)}</item>`,
+  ];
+  for (const xml of hostile) {
+    const started = Date.now();
+    parseFeed(xml);
+    assert(Date.now() - started < 2000, `${xml.slice(0, 20)}… took ${Date.now() - started} ms`);
+  }
+});
+
+await check('rss: CDATA, attributes and an unclosed item before a good one', () => {
+  const [a] = parseFeed('<item rdf:about="x"><title type="html"><![CDATA[Fish &amp; <b>chips</b>]]></title><description>d</description></item>');
+  assert(a?.title === 'Fish & chips' && a.summary === 'd', JSON.stringify(a));
+  assert(parseFeed('<entry><title>open</title> <item><title>ok</title></item>').some((i) => i.title === 'ok'), 'good item lost');
+});
+
+await check('rss: an endless response is cut off', async () => {
+  let sent = 0;
+  const endless = new ReadableStream<Uint8Array>({ pull(c) { sent += 65536; c.enqueue(new Uint8Array(65536).fill(120)); } });
+  const text = await readLimited(new Response(endless), 200_000);
+  assert(text.length === 200_000, `length ${text.length}`);
+  assert(sent < 1_000_000, `server sent ${sent}`);
 });
 
 await check('rss: pairs distinct items, skips same-story pairs', () => {

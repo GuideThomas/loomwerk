@@ -2,6 +2,13 @@ import { createApp } from './app.js';
 import { config } from './config.js';
 import { getDb } from './db.js';
 import { startScheduler } from './engine/scheduler.js';
+import { exposureProblem } from './http-guard.js';
+
+const problem = exposureProblem(config.host, config.apiToken, config.allowOpen);
+if (problem) {
+  console.error(`loomwerk will not start: ${problem}`);
+  process.exit(1);
+}
 
 const db = getDb();
 const app = createApp(db);

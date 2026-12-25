@@ -114,3 +114,19 @@ export function requestGuard(extraHosts: readonly string[]): RequestHandler {
     next();
   };
 }
+
+function isLoopback(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  return h === 'localhost' || h === '::1' || (net.isIPv4(h) && h.startsWith('127.'));
+}
+
+// Why the server must not start with this configuration, or null if it may.
+// Without a token everyone who can reach the address can read the data, add a
+// source pointing at any file and start cycles on the operator's LLM key.
+export function exposureProblem(host: string, apiToken: string, allowOpen: boolean): string | null {
+  if (isLoopback(host) || apiToken || allowOpen) return null;
+  return (
+    `LOOMWERK_HOST=${host} makes Loomwerk reachable from the network, but LOOMWERK_TOKEN is empty. ` +
+    'Set LOOMWERK_TOKEN, or LOOMWERK_ALLOW_OPEN=1 if something in front of it handles the login.'
+  );
+}

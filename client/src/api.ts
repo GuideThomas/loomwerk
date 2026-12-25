@@ -88,11 +88,30 @@ export interface Health {
   totalHypotheses: number;
 }
 
+const TOKEN_KEY = 'loomwerk_token';
+
+// The server asks for LOOMWERK_TOKEN with a 401. The dashboard sends several
+// requests at once; only the first of them prompts, the rest see the new value.
+function askForToken(used: string | null): void {
+  if (localStorage.getItem(TOKEN_KEY) !== used) return;
+  const token = window.prompt('This Loomwerk server requires its API token (LOOMWERK_TOKEN):')?.trim();
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  });
+  const send = () => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    return fetch(`/api${path}`, {
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...init,
+    });
+  };
+  const used = localStorage.getItem(TOKEN_KEY);
+  let res = await send();
+  if (res.status === 401) {
+    askForToken(used);
+    res = await send();
+  }
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
     try {

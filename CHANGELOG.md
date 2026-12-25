@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **No open server on the network by accident.** With `LOOMWERK_HOST` set to
+  anything but loopback and an empty `LOOMWERK_TOKEN`, the server refuses to
+  start. `LOOMWERK_ALLOW_OPEN=1` overrides this. The dashboard now works with a
+  token: it asks for it once and keeps it in the browser.
+- **RSS feeds are read up to 2 MB and parsed in linear time.** A hostile feed
+  could block the server for minutes or fill its memory.
+
+### Known limitation
+
+- Verdicts given through the MCP tool `react` are stored as human verdicts and
+  train the taste model. An assistant that calls the tool without asking you
+  therefore speaks in your name; let your MCP client confirm `react` calls.
+
 ## 0.4.0 — 2026-10-27
 
 ### Security

@@ -25,15 +25,26 @@ export interface FeedItem {
   summary: string;
 }
 
+// A feed is untrusted input, so every pass below is linear: `[^<>]*` stops at
+// the next tag, and a missing closing tag ends the search instead of starting
+// it over from the next opening one. The former lazy regex took 1.4 s for
+// 240 KB of unclosed <item> tags and grew quadratically.
+const MAX_FEED_BYTES = 2 * 1024 * 1024;
+const MAX_FIELD_CHARS = 4000;
+
 function pick(block: string, tag: string): string {
-  const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'i'));
-  return m ? decode(m[1]!.trim()) : '';
+  const open = new RegExp(`<${tag}(?=[\\s>/])[^<>]*>`, 'i').exec(block);
+  if (!open) return '';
+  const start = open.index + open[0].length;
+  const length = block.slice(start).search(new RegExp(`</${tag}>`, 'i'));
+  return length < 0 ? '' : decode(block.slice(start, start + Math.min(length, MAX_FIELD_CHARS)).trim());
 }
 
 function decode(s: string): string {
   return s
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
+    .replace(/<!\[CDATA\[|\]\]>/g, '')
+    .replace(/<[^<>]+>/g, ' ')
+    .replace(/<[a-z/][^<>]*$/i, '') // a tag cut in half by MAX_FIELD_CHARS
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -43,14 +54,53 @@ function decode(s: string): string {
     .trim();
 }
 
+function splitBlocks(xml: string): string[] {
+  const blocks: string[] = [];
+  const open = /<(item|entry)[\s>]/gi;
+  const close = { item: /<\/item>/gi, entry: /<\/entry>/gi };
+  const unclosed = new Set<string>();
+  for (let m = open.exec(xml); m; m = open.exec(xml)) {
+    const tag = m[1]!.toLowerCase() as 'item' | 'entry';
+    if (unclosed.has(tag)) continue;
+    close[tag].lastIndex = m.index;
+    const end = close[tag].exec(xml);
+    if (!end) {
+      unclosed.add(tag); // no closing tag after here, so none for later ones either
+      continue;
+    }
+    blocks.push(xml.slice(m.index, end.index + end[0].length));
+    open.lastIndex = end.index + end[0].length;
+  }
+  return blocks;
+}
+
+// Reads at most MAX_FEED_BYTES. Feeds list the newest items first, so the start
+// of an oversized one is the useful part.
+export async function readLimited(res: Response, limit = MAX_FEED_BYTES): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    text += decoder.decode(value.subarray(0, limit - size), { stream: true });
+    size += value.length;
+    if (size >= limit) {
+      await reader.cancel();
+      return text;
+    }
+  }
+}
+
 export function parseFeed(xml: string): FeedItem[] {
   const items: FeedItem[] = [];
-  const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>|<entry[\s>][\s\S]*?<\/entry>/gi) ?? [];
-  for (const block of blocks) {
+  for (const block of splitBlocks(xml)) {
     const title = pick(block, 'title');
     if (!title) continue;
     // Atom links live in an attribute; RSS links in the element body.
-    const atomLink = block.match(/<link[^>]*href="([^"]+)"/i)?.[1];
+    const atomLink = block.match(/<link[^<>]*href="([^"<>]+)"/i)?.[1];
     const link = atomLink ?? pick(block, 'link') ?? '';
     const dateRaw =
       pick(block, 'pubDate') || pick(block, 'published') || pick(block, 'updated') || pick(block, 'dc:date');
@@ -119,7 +169,7 @@ export function createRssSource(name: string, config: RssConfig): SeedSource {
       try {
         const res = await fetch(config.url, { signal: controller.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        xml = await res.text();
+        xml = await readLimited(res);
       } catch (e) {
         console.error(`[rss:${name}] fetch failed: ${(e as Error).message}`);
         return [];

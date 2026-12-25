@@ -168,7 +168,8 @@ verraten kann und was nicht:
 | `LOOMWERK_PRICE_EMBED` | ungesetzt | `$rein` pro 1M Tokens für die Embed-Ebene |
 | `LOOMWERK_CYCLE_HOUR` | ungesetzt | 0–23 für einen automatischen Zyklus pro Tag |
 | `LOOMWERK_PORT` / `LOOMWERK_HOST` | `7791` / `127.0.0.1` | Bind-Adresse |
-| `LOOMWERK_TOKEN` | ungesetzt | Bearer-Token für die API (setzen, sobald mehr als localhost) |
+| `LOOMWERK_TOKEN` | ungesetzt | Bearer-Token für die API, die Oberfläche fragt einmal danach. Pflicht, sobald `LOOMWERK_HOST` über den eigenen Rechner hinausgeht, sonst startet der Server nicht |
+| `LOOMWERK_ALLOW_OPEN` | ungesetzt | `1` startet auch ohne Token außerhalb von localhost, etwa hinter einem Proxy, der die Anmeldung übernimmt |
 | `LOOMWERK_ALLOWED_HOSTS` | ungesetzt | Weitere Hostnamen, unter denen der Server antwortet, kommagetrennt (`.example.com` deckt Subdomains ab). IP-Adressen und `localhost` gehen immer; jeder andere `Host` bekommt 403 — Schutz gegen DNS-Rebinding. Setzen, wenn Loomwerk über eine Domain oder einen Docker-Dienstnamen erreicht wird |
 | `LOOMWERK_DATA_DIR` | `./data` | SQLite + Connector-Caches |
 | `LOOMWERK_ANCHOR_SETUP` / `LOOMWERK_ANCHOR_IDEA` | eingebaut | **Die Personalisierungs-Fläche** — beschreibe deine reale Größenordnung, Fähigkeiten und Grenzen; die Defaults sind bewusst generisch |

@@ -4,6 +4,12 @@
 // has a positive control next to it: a guard that rejects everything would
 // fail those, a guard that is not mounted would fail the blocking ones.
 
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import * as guard from '../http-guard.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -256,6 +262,25 @@ await withServer(['loomwerk.example.com'], async (port) => {
     const r = await request(port, 'GET', '/api/health', { host: 'attacker.test' });
     assert(r.status === 403, `status ${r.status}`);
   });
+});
+
+await check('no start on the network without a token', () => {
+  const { exposureProblem } = guard;
+  assert(exposureProblem('0.0.0.0', '', false) !== null, '0.0.0.0');
+  assert(exposureProblem('192.168.1.5', '', false) !== null, 'LAN address');
+  assert(exposureProblem('::', '', false) !== null, '::');
+  for (const h of ['127.0.0.1', '127.0.0.2', 'localhost', '::1', '[::1]']) assert(exposureProblem(h, '', false) === null, h);
+  assert(exposureProblem('0.0.0.0', 'token', false) === null, 'with token');
+  assert(exposureProblem('0.0.0.0', '', true) === null, 'explicit override');
+});
+
+await check('the real server refuses to start open', () => {
+  const r = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('../index.ts', import.meta.url))], {
+    encoding: 'utf8', timeout: 15000,
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, LOOMWERK_HOST: '0.0.0.0', LOOMWERK_PORT: '0',
+      LOOMWERK_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'loomwerk-open-')) },
+  });
+  assert(r.status === 1 && r.stderr.includes('LOOMWERK_TOKEN'), `status ${r.status}: ${r.stderr}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

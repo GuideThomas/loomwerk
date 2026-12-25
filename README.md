@@ -185,7 +185,8 @@ cannot tell you:
 | `LOOMWERK_PRICE_EMBED` | unset | `$in` per 1M tokens for the embed tier |
 | `LOOMWERK_CYCLE_HOUR` | unset | Set 0–23 for one automatic cycle per day |
 | `LOOMWERK_PORT` / `LOOMWERK_HOST` | `7791` / `127.0.0.1` | Bind address |
-| `LOOMWERK_TOKEN` | unset | Bearer token for the API (set it when exposing beyond localhost) |
+| `LOOMWERK_TOKEN` | unset | Bearer token for the API; the dashboard asks for it once. Required as soon as `LOOMWERK_HOST` is not loopback, otherwise the server does not start |
+| `LOOMWERK_ALLOW_OPEN` | unset | `1` starts without a token on a non-loopback address anyway, e.g. behind a proxy that handles the login |
 | `LOOMWERK_ALLOWED_HOSTS` | unset | Extra hostnames the server answers to, comma-separated (`.example.com` covers subdomains). IP addresses and `localhost` always work; any other `Host` gets 403 — protection against DNS rebinding. Set it when you reach Loomwerk through a domain or a Docker service name |
 | `LOOMWERK_DATA_DIR` | `./data` | SQLite + connector caches |
 | `LOOMWERK_ANCHOR_SETUP` / `LOOMWERK_ANCHOR_IDEA` | built-in | **The personalization surface** — describe your real scale, skills and constraints; the defaults are deliberately generic |
